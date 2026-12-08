@@ -1,48 +1,282 @@
 #include "common.h"
 
-void forgotPassword() {
-
-    char email[100];
-    char answer[50];
-    char newPass[50];
-    char confirmPass[50];
-
-    printf(RED"\n--- FORGOT PASSWORD ---\n"RESET);
-
-    printf(BLUE"Enter Gmail: "RESET);
-    scanf("%99s", email);
-
-    int found = findUser(email);
-
-    if (found == -1) {
-        printf(RED"Gmail Not Found!\n"RESET);
+void submitComplaint(int u) {
+    if (totalComplaints >= MAX_COMPLAINTS) {
+        printf("Complaint limit reached!\n");
         return;
     }
 
-    printf(GREEN"Security Question: What is your favorite color?\n"RESET);
-    readPassword(GREEN"Enter Answer"RESET, answer);
+    struct Complaint c;
 
-    if (!checkPassword(answer, users[found].security_answer)) {
-        printf(RED"Wrong Security Answer!\n"RESET);
+    printf(GREEN"\n--- SUBMIT COMPLAINT ---\n");
+
+    printf(GREEN"Enter Title: "RESET);
+    scanf(" %49[^\n]", c.title);
+
+    printf(BLUE"Enter Description: "RESET);
+    scanf(" %99[^\n]", c.description);
+
+    printf(YELLOW"Category: 1.Technical 2.Billing 3.Service 4.Facility 5.Other\n"RESET);
+    printf(BLUE"Choose: "RESET);
+    int cat = getNumber();
+    if (cat < 1 || cat > 5)
+        cat = 5;                  // vul dile "Other"
+    c.category = cat - 1;
+
+    printf(YELLOW"Priority (1.Low 2.Medium 3.High): "RESET);
+    c.priority = getNumber();
+    if (c.priority < 1 || c.priority > 3)
+        c.priority = 2;           // vul dile Medium
+
+    printf(BLUE"Submit Anonymously? (1.Yes 0.No): "RESET);
+    int a = getNumber();
+    if (a == 1)
+        c.anonymous = 1;
+    else
+        c.anonymous = 0;
+
+    c.id = nextComplaintId;
+    nextComplaintId++;
+    strcpy(c.userEmail, users[u].email);
+    strcpy(c.staffEmail, "");
+    strcpy(c.remark, "");
+    strcpy(c.feedback, "");
+    c.status = 0;
+    c.rating = 0;
+    c.meToo = 0;
+    c.escalated = 0;
+    c.createdAt = time(NULL);
+    for (int k = 0; k < MAX; k++)
+        c.voters[k] = 0;
+
+    complaints[totalComplaints] = c;
+    totalComplaints++;
+
+    printf(GREEN"Complaint Submitted! Your Complaint ID: %d\n"RESET, c.id);
+}
+
+void myComplaints(int u) {
+    int found = 0;
+    printf(BLUE"\n--- MY COMPLAINTS ---\n"RESET);
+    for (int i = 0; i < totalComplaints; i++) {
+        if (isMyComplaint(i, u)) {
+            printComplaint(i, 0);
+            found = 1;
+        }
+    }
+    if (found == 0)
+        printf(RED"You have no complaints!\n"RESET);
+}
+
+void trackComplaint(int u) {
+    int i = askComplaint();
+    if (i == -1) return;
+
+    if (!isMyComplaint(i, u)) {
+        printf(RED"This is not your complaint!\n"RESET);
         return;
     }
 
-    printf(GREEN"Security Answer Verified!\n"RESET);
+    int s = complaints[i].status;
 
-    readPassword(GREEN"Enter New Password"RESET, newPass);
-    readPassword(GREEN"Confirm New Password"RESET, confirmPass);
+    printf("\nTimeline of Complaint %d\n", complaints[i].id);
+    printf("[X] 1. Submitted\n");
 
-    if (strcmp(newPass, confirmPass) != 0) {
-        printf(RED"Password Does Not Match!\n"RESET);
+    if (s == 5) {
+        printf("[X] 2. Rejected -> %s\n", complaints[i].remark);
         return;
     }
 
-    encryptPassword(newPass, users[found].password);
-    users[found].failed_attempts = 0;
-    users[found].lock_until = 0;
-    users[found].reset_count++;
+    if (s >= 1) printf("[X]"); else printf("[ ]");
+    printf(" 2. Assigned to Staff\n");
 
-    printf("Password Reset Successful!\n");
+    if (s >= 2) printf("[X]"); else printf("[ ]");
+    printf(" 3. In Progress\n");
+
+    if (s >= 3) printf("[X]"); else printf("[ ]");
+    printf(" 4. Resolved\n");
+
+    if (s >= 4) printf("[X]"); else printf("[ ]");
+    printf(" 5. Closed\n");
+}
+
+void editComplaint(int u) {
+    int i = askComplaint();
+    if (i == -1) return;
+
+    if (!isMyComplaint(i, u)) {
+        printf(RED"This is not your complaint!\n"RESET);
+        return;
+    }
+    if (complaints[i].status != 0) {
+        printf(RED"Only Pending complaint can be edited!\n"RESET);
+        return;
+    }
+
+    printf(BLUE"New Title: "RESET);
+    scanf(" %49[^\n]", complaints[i].title);
+    printf(BLUE"New Description: "RESET);
+    scanf(" %99[^\n]", complaints[i].description);
+    printf(GREEN"Complaint Updated!\n"RESET);
+}
+
+void cancelComplaint(int u) {
+    int i = askComplaint();
+    if (i == -1) return;
+
+    if (!isMyComplaint(i, u)) {
+        printf(RED"This is not your complaint!\n"RESET);
+        return;
+    }
+    if (complaints[i].status != 0) {
+        printf(RED"Only Pending complaint can be cancelled!\n"RESET);
+        return;
+    }
+
+    removeComplaint(i);
+    printf(GREEN"Complaint Cancelled!\n"RESET);
+}
+
+void rateComplaint(int u) {
+    int i = askComplaint();
+    if (i == -1) return;
+
+    if (!isMyComplaint(i, u)) {
+        printf(RED"This is not your complaint!\n"RESET);
+        return;
+    }
+    if (complaints[i].status != 3 && complaints[i].status != 4) {
+        printf(RED"You can rate only Resolved or Closed complaint!\n"RESET);
+        return;
+    }
+    if (complaints[i].rating > 0) {
+        printf(RED"You already rated this complaint!\n"RESET);
+        return;
+    }
+
+    printf(BLUE"Rating (1 to 5): "RESET);
+    int r = getNumber();
+    if (r < 1 || r > 5) {
+        printf(RED"Invalid Rating!\n"RESET);
+        return;
+    }
+
+    printf(BLUE"Feedback: "RESET);
+    scanf(" %49[^\n]", complaints[i].feedback);
+    complaints[i].rating = r;
+    printf(GREEN"Thank You For Your Feedback!\n"RESET);
+}
+
+void reopenComplaint(int u) {
+    int i = askComplaint();
+    if (i == -1) return;
+
+    if (!isMyComplaint(i, u)) {
+        printf(RED"This is not your complaint!\n"RESET);
+        return;
+    }
+    if (complaints[i].status != 3 && complaints[i].status != 4) {
+        printf(RED"Only Resolved or Closed complaint can be reopened!\n"RESET);
+        return;
+    }
+
+    complaints[i].rating = 0;
+    strcpy(complaints[i].feedback, "");
+
+    if (strlen(complaints[i].staffEmail) > 0) {
+        complaints[i].status = 1;   // ager staff er kache abar jabe
+        char msg[200];
+        sprintf(msg, "Complaint %d was REOPENED by the user.", complaints[i].id);
+        addNotification(complaints[i].staffEmail, msg);
+    }
+    else {
+        complaints[i].status = 0;
+    }
+
+    printf(GREEN"Complaint Reopened!\n"RESET);
+}
+
+void meTooVote(int u) {
+    int found = 0;
+
+    printf(BLUE"\n--- PUBLIC COMPLAINTS ---\n"RESET);
+    for (int i = 0; i < totalComplaints; i++) {
+        if (complaints[i].anonymous == 0 && complaints[i].status <= 2 && !isMyComplaint(i, u)) {
+            printComplaint(i, 1);
+            found = 1;
+        }
+    }
+    if (found == 0) {
+        printf(RED"No public complaints!\n"RESET);
+        return;
+    }
+
+    int i = askComplaint();
+    if (i == -1) return;
+
+    if (complaints[i].anonymous == 1 || complaints[i].status > 2 || isMyComplaint(i, u)) {
+        printf(RED"You can not vote for this complaint!\n"RESET);
+        return;
+    }
+    if (complaints[i].voters[u] == 1) {
+        printf(RED"You already voted!\n"RESET);
+        return;
+    }
+
+    complaints[i].voters[u] = 1;
+    complaints[i].meToo++;
+    printf(GREEN"Vote Added! Total Votes: %d\n"RESET, complaints[i].meToo);
+
+    // 3 ta vote hole priority barbe
+    if (complaints[i].meToo % 3 == 0 && complaints[i].priority < 3) {
+        complaints[i].priority++;
+        printf(GREEN"Priority increased to %s!\n"RESET, priorityText[complaints[i].priority]);
+    }
+}
+
+void sendReminder(int u) {
+    int i = askComplaint();
+    if (i == -1) return;
+
+    if (!isMyComplaint(i, u)) {
+        printf(RED"This is not your complaint!\n"RESET);
+        return;
+    }
+    if (complaints[i].status > 2) {
+        printf(RED"This complaint is already finished!\n"RESET);
+        return;
+    }
+
+    int age = (int)difftime(time(NULL), complaints[i].createdAt);   // koy second hoyese
+
+    if (age < OVERDUE_SECONDS) {
+        printf(RED"Not overdue yet. Wait %d more seconds.\n"RESET, OVERDUE_SECONDS - age);
+        return;
+    }
+
+
+    complaints[i].escalated = 1;
+    char msg[200];
+    sprintf(msg, "REMINDER: Complaint %d (%s) is overdue!", complaints[i].id, complaints[i].title);
+    notifyRole("Department Manager", msg);
+    printf(GREEN"Reminder sent to the Manager!\n"RESET);
+}
+
+void userStats(int u) {
+    int total = 0;
+    int count[6] = {0, 0, 0, 0, 0, 0};
+
+    for (int i = 0; i < totalComplaints; i++) {
+        if (isMyComplaint(i, u)) {
+            total++;
+            count[complaints[i].status]++;
+        }
+    }
+
+    printf(BLUE"\n--- MY STATISTICS ---\n"RESET);
+    printf(YELLOW"Total Complaints : %d\n"RESET, total);
+    for (int s = 0; s < 6; s++)
+        printf("%-12s     : %d\n", statusText[s], count[s]);
 }
 
 void userDashboard(int u) {
@@ -83,92 +317,5 @@ void userDashboard(int u) {
             default: printf(RED"Invalid Choice!\n"RESET);
         }
         saveAll();   // prottek kaj er por CSV te save
-    }
-}
-
-void registration() {
-
-    if (totalUsers >= MAX) {
-        printf(RED"User limit reached!\n"RESET);
-        return;
-    }
-
-    struct User x;
-    char pass[50];
-    char answer[50];
-
-    printf(MAGENTA"\n****--- REGISTRATION ---****\n"RESET);
-
-    printf(BLUE"Enter Name: "RESET);
-    scanf(" %49s", x.name);
-
-    printf(BLUE"Enter Gmail: "RESET);
-    scanf("%99s", x.email);
-
-    if (validGmail(x.email) == 0) {
-        printf(YELLOW"Only Gmail is allowed!\n"RESET);
-        return;
-    }
-
-    if (strcmp(x.email, "admin@gmail.com") == 0) {   // admin er email onno keu nite parbe na
-        printf(RED"This email is reserved!\n"RESET);
-        return;
-    }
-
-    if (findUser(x.email) != -1) {   // age theke registered kina
-        printf(RED"Email already registered!\n"RESET);
-        return;
-    }
-
-    readPassword(GREEN"Enter Password"RESET, pass);
-    encryptPassword(pass, x.password);        // encrypt kore save
-
-    printf(GREEN"\nSelect Role:\n"RESET);
-    printf(BLUE"1. User\n"RESET);
-    printf(BLUE"2. Support Staff\n"RESET);
-    printf(BLUE"3. Department Manager\n"RESET);
-
-    int choice = getNumber();
-
-    if (choice == 1)
-        strcpy(x.role, "User");
-    else if (choice == 2)
-        strcpy(x.role, "Support Staff");
-    else if (choice == 3)
-        strcpy(x.role, "Department Manager");
-    else {
-        printf(RED"Invalid Role!\n"RESET);
-        return;
-    }
-
-    printf("Security Question: What is your favorite color?\n");
-    readPassword(GREEN"Enter Security Question Answer"RESET, answer);
-    encryptPassword(answer, x.security_answer);
-    printf(GREEN"Security Question Answer Saved!\n"RESET);
-
-    x.reset_count = 0;
-    x.status = 0;   // Pending, admin approve korle 1 hobe
-    x.failed_attempts = 0;
-    x.lock_until = 0;
-
-    users[totalUsers] = x;
-    totalUsers++;
-
-    printf(GREEN"\nRegistration Successful!\n"RESET);
-    printf(GREEN"Waiting for Admin Approval.\n"RESET);
-}
-
-int validGmail(char emailname[]) {
-    int len = strlen(emailname);
-
-    if (len < 11) {   // gmail er minimum length 11
-        return 0;
-    }
-
-    if (strcmp(emailname + len - 10, "@gmail.com") == 0) {   // sheshe @gmail.com ache kina
-        return 1;
-    }
-    else {
-        return 0;
     }
 }

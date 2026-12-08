@@ -1,43 +1,63 @@
 #include "common.h"
 
-void staffLeaderboard() {
-    int ids[MAX];      // staff er index
-    int score[MAX];    // koyta resolve korse
-    int n = 0;
-
-    for (int i = 0; i < totalUsers; i++) {
-        if (users[i].status == 1 && strcmp(users[i].role, "Support Staff") == 0) {
-            ids[n] = i;
-            score[n] = staffResolved(users[i].email);
-            n++;
+void unassignedList() {
+    int found = 0;
+    printf("\n--- UNASSIGNED COMPLAINTS ---\n");
+    for (int i = 0; i < totalComplaints; i++) {
+        if (complaints[i].status == 0) {
+            printComplaint(i, 0);
+            found = 1;
         }
     }
+    if (found == 0)
+        printf(RED"No unassigned complaints!\n"RESET);
+}
 
-    if (n == 0) {
+int showStaffList() {
+    int count = 0;
+    printf("\n--- SUPPORT STAFF LIST ---\n");
+    for (int i = 0; i < totalUsers; i++) {
+        if (users[i].status == 1 && strcmp(users[i].role, "Support Staff") == 0) {
+            printf("[%d] %s (%s) - Active Work: %d\n",
+                   i, users[i].name, users[i].email, staffWorkload(users[i].email));
+            count++;
+        }
+    }
+    if (count == 0)
         printf(RED"No approved staff available!\n"RESET);
+    return count;
+}
+
+void assignComplaint() {
+    int i = askComplaint();
+    if (i == -1) return;
+
+    if (complaints[i].status > 2) {
+        printf("This complaint is already finished!\n");
+        return;
+    }
+    if (showStaffList() == 0) return;
+
+    printf("Enter Staff Number: ");
+    int s = getNumber();
+
+    if (s < 0 || s >= totalUsers || users[s].status != 1 ||
+        strcmp(users[s].role, "Support Staff") != 0) {
+        printf("Invalid Staff Number!\n");
         return;
     }
 
-    // Bubble sort - beshi score age
-    for (int a = 0; a < n - 1; a++) {
-        for (int b = 0; b < n - 1 - a; b++) {
-            if (score[b] < score[b + 1]) {
-                int temp = score[b];
-                score[b] = score[b + 1];
-                score[b + 1] = temp;
+    strcpy(complaints[i].staffEmail, users[s].email);
+    complaints[i].status = 1;
+    complaints[i].escalated = 0;
 
-                temp = ids[b];
-                ids[b] = ids[b + 1];
-                ids[b + 1] = temp;
-            }
-        }
-    }
+    char msg[200];
+    sprintf(msg, "New complaint %d assigned to you.", complaints[i].id);
+    addNotification(users[s].email, msg);
+    sprintf(msg, "Your complaint %d is assigned to a staff.", complaints[i].id);
+    addNotification(complaints[i].userEmail, msg);
 
-    printf(BLUE"\n--- STAFF LEADERBOARD ---\n"RESET);
-    for (int k = 0; k < n; k++) {
-        printf("#%d %-10s Resolved: %d | Avg Rating: %.1f\n",
-               k + 1, users[ids[k]].name, score[k], staffAvgRating(users[ids[k]].email));
-    }
+    printf("Complaint Assigned To %s!\n", users[s].name);
 }
 
 void autoAssign() {
@@ -80,29 +100,139 @@ void autoAssign() {
         printf(GREEN"%d complaint(s) assigned automatically!\n"RESET, assigned);
 }
 
-void noticeToStaff() {
-    char text[100];
-    char msg[200];
-
-    printf(BLUE"Write Notice For Staff: "RESET);
-    scanf(" %99[^\n]", text);
-
-    sprintf(msg, "MANAGER NOTICE: %s", text);
-    notifyRole("Support Staff", msg);
-    printf(GREEN"Notice Sent To All Staff!\n"RESET);
-}
-
-void unassignedList() {
+void escalatedList() {
     int found = 0;
-    printf("\n--- UNASSIGNED COMPLAINTS ---\n");
+    printf("\n--- ESCALATED COMPLAINTS ---\n");
     for (int i = 0; i < totalComplaints; i++) {
-        if (complaints[i].status == 0) {
+        if (complaints[i].escalated == 1 && complaints[i].status <= 2) {
             printComplaint(i, 0);
             found = 1;
         }
     }
     if (found == 0)
-        printf(RED"No unassigned complaints!\n"RESET);
+        printf(RED"No escalated complaints!\n"RESET);
+}
+
+void changePriority() {
+    int i = askComplaint();
+    if (i == -1) return;
+
+    printf("New Priority (1.Low 2.Medium 3.High): ");
+    int p = getNumber();
+
+    if (p < 1 || p > 3) {
+        printf("Invalid Priority!\n");
+        return;
+    }
+    complaints[i].priority = p;
+    printf("Priority Changed To %s!\n", priorityText[p]);
+}
+
+void overdueList() {
+    int found = 0;
+
+    printf("\n--- OVERDUE COMPLAINTS (older than %d seconds) ---\n", OVERDUE_SECONDS);
+    for (int i = 0; i < totalComplaints; i++) {
+        int age = (int)difftime(time(NULL), complaints[i].createdAt);
+        if (complaints[i].status <= 2 && age > OVERDUE_SECONDS) {
+            printComplaint(i, 0);
+            printf("Waiting For : %d seconds\n", age);
+            found = 1;
+        }
+    }
+    if (found == 0)
+        printf(RED"No overdue complaints. Good job!\n"RESET);
+}
+
+void closeComplaint() {
+    int i = askComplaint();
+    if (i == -1) return;
+
+    if (complaints[i].status != 3) {
+        printf(RED"Only Resolved complaint can be closed!\n"RESET);
+        return;
+    }
+
+    complaints[i].status = 4;
+
+    char msg[200];
+    sprintf(msg, "Your complaint %d is now CLOSED.", complaints[i].id);
+    addNotification(complaints[i].userEmail, msg);
+    printf("Complaint Closed!\n");
+}
+
+void rejectComplaint() {
+    int i = askComplaint();
+    if (i == -1) return;
+
+    if (complaints[i].status != 0) {
+        printf(RED"Only Pending complaint can be rejected!\n"RESET);
+        return;
+    }
+
+    printf("Reason For Rejection: ");
+    scanf(" %99[^\n]", complaints[i].remark);
+    complaints[i].status = 5;
+
+    char msg[200];
+    sprintf(msg, "Your complaint %d was REJECTED. Reason: %s", complaints[i].id, complaints[i].remark);
+    addNotification(complaints[i].userEmail, msg);
+    printf("Complaint Rejected!\n");
+}
+
+void staffLeaderboard() {
+    int ids[MAX];      // staff er index
+    int score[MAX];    // koyta resolve korse
+    int n = 0;
+
+    for (int i = 0; i < totalUsers; i++) {
+        if (users[i].status == 1 && strcmp(users[i].role, "Support Staff") == 0) {
+            ids[n] = i;
+            score[n] = staffResolved(users[i].email);
+            n++;
+        }
+    }
+
+    if (n == 0) {
+        printf(RED"No approved staff available!\n"RESET);
+        return;
+    }
+
+    // Bubble sort - beshi score age
+    for (int a = 0; a < n - 1; a++) {
+        for (int b = 0; b < n - 1 - a; b++) {
+            if (score[b] < score[b + 1]) {
+                int temp = score[b];
+                score[b] = score[b + 1];
+                score[b + 1] = temp;
+
+                temp = ids[b];
+                ids[b] = ids[b + 1];
+                ids[b + 1] = temp;
+            }
+        }
+    }
+
+    printf(BLUE"\n--- STAFF LEADERBOARD ---\n"RESET);
+    for (int k = 0; k < n; k++) {
+        printf("#%d %-10s Resolved: %d | Avg Rating: %.1f\n",
+               k + 1, users[ids[k]].name, score[k], staffAvgRating(users[ids[k]].email));
+    }
+}
+
+void categoryReport() {
+    printf(BLUE"\n--- CATEGORY REPORT ---\n"RESET);
+    for (int k = 0; k < 5; k++) {
+        int count = 0;
+        for (int i = 0; i < totalComplaints; i++) {
+            if (complaints[i].category == k)
+                count++;
+        }
+        printf("%-10s : ", categoryText[k]);
+        for (int j = 0; j < count; j++)
+            printf("*");
+        printf(" (%d)\n", count);
+    }
 }
 
 void satisfactionReport() {
@@ -125,6 +255,18 @@ void satisfactionReport() {
     for (int r = 5; r >= 1; r--)
         printf("%d star : %d\n", r, count[r]);
     printf("Average Rating : %.1f / 5\n", (float)sum / n);
+}
+
+void noticeToStaff() {
+    char text[100];
+    char msg[200];
+
+    printf(BLUE"Write Notice For Staff: "RESET);
+    scanf(" %99[^\n]", text);
+
+    sprintf(msg, "MANAGER NOTICE: %s", text);
+    notifyRole("Support Staff", msg);
+    printf(GREEN"Notice Sent To All Staff!\n"RESET);
 }
 
 void managerDashboard(int m) {
@@ -167,35 +309,5 @@ void managerDashboard(int m) {
             default: printf("Invalid Choice!\n");
         }
         saveAll();
-    }
-}
-
-int showStaffList() {
-    int count = 0;
-    printf("\n--- SUPPORT STAFF LIST ---\n");
-    for (int i = 0; i < totalUsers; i++) {
-        if (users[i].status == 1 && strcmp(users[i].role, "Support Staff") == 0) {
-            printf("[%d] %s (%s) - Active Work: %d\n",
-                   i, users[i].name, users[i].email, staffWorkload(users[i].email));
-            count++;
-        }
-    }
-    if (count == 0)
-        printf(RED"No approved staff available!\n"RESET);
-    return count;
-}
-
-void categoryReport() {
-    printf(BLUE"\n--- CATEGORY REPORT ---\n"RESET);
-    for (int k = 0; k < 5; k++) {
-        int count = 0;
-        for (int i = 0; i < totalComplaints; i++) {
-            if (complaints[i].category == k)
-                count++;
-        }
-        printf("%-10s : ", categoryText[k]);
-        for (int j = 0; j < count; j++)
-            printf("*");
-        printf(" (%d)\n", count);
     }
 }

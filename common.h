@@ -1,17 +1,5 @@
-/* =========================================================
-   COMPLAINT MANAGEMENT SYSTEM  (Easy Version)
-
-   Notun 3 ta jinish:
-     1. Password type korar somoy hidden (*****). TAB chaple show/hide.
-     2. Password encrypt (salt + hash) hoye save hoy. Plain password save hoy na.
-     3. Shob data CSV file e save hoy: users.csv, complaints.csv, notices.csv
-
-   4 ta role, prottekar nijer dashboard:
-     PART 4 -> USER dashboard
-     PART 5 -> STAFF dashboard
-     PART 6 -> MANAGER dashboard
-     PART 7 -> ADMIN dashboard
-   ========================================================= */
+#ifndef COMMON_H
+#define COMMON_H
 
 #include <stdio.h>
 #include <string.h>
@@ -19,10 +7,10 @@
 #include <time.h>
 
 #ifdef _WIN32
-  #include <conio.h>       // Windows e getch() er jonno
+#include <conio.h>
 #else
-  #include <termios.h>     // Linux/Mac e key pora er jonno
-  #include <unistd.h>
+#include <termios.h>
+#include <unistd.h>
 #endif
 
 #define MAX 100              // maximum user
@@ -36,11 +24,6 @@
 #define MAGENTA "\033[35m"
 #define CYAN    "\033[36m"
 #define RESET   "\033[0m"
-
-
-/* =========================================================
-   PART 1: STRUCT + GLOBAL ARRAY
-   ========================================================= */
 
 struct User {
     char name[50];
@@ -79,41 +62,21 @@ struct Notice {
     int seen;               // 0 = notun, 1 = pora hoye gese
 };
 
-
-
-
-
-
-
-
-
-
-// Number theke text banano (status = 2 hole "In Progress" dekhabe)
-
-
-
-
-
-
-
-/* =========================================================
-   PART 1.5: PASSWORD ENCRYPT (salt + hash)
-   Idea: password ke seedha save kori na.
-     1. Ekta random "salt" banai (random 8 ta character)
-     2. salt + password ke mix kore ekta number (hash) banai
-     3. "salt$hash" save kori
-   Hash one-way: hash theke password fire pawa jay na.
-   Login e abar eki vabe hash banai, mile gele password thik.
-   ========================================================= */
-
-// salt + password theke hash number banay (1000 bar ghure mix kore)
-
 extern struct User users[MAX];
 extern struct Complaint complaints[MAX_COMPLAINTS];
 extern struct Notice notices[MAX_NOTICES];
-extern int totalUsers, totalComplaints, totalNotices, nextComplaintId;
-extern const char *statusText[6], *priorityText[4], *categoryText[5], *userStatusText[4];
 
+extern int totalUsers;
+extern int totalComplaints;
+extern int totalNotices;
+extern int nextComplaintId;
+
+extern const char *statusText[6];
+extern const char *priorityText[4];
+extern const char *categoryText[5];
+extern const char *userStatusText[4];
+
+/* Function prototypes */
 unsigned long long makeHash(char text[], char salt[]);
 void encryptPassword(char plain[], char out[]);
 int checkPassword(char plain[], char saved[]);
@@ -190,3 +153,4 @@ void adminDashboard();
 void login();
 int main();
 
+#endif
